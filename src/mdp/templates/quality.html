@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Data quality report</title>
+<style>
+:root { color-scheme: light dark; --line: #8884; --error: #c62828; --warning: #a86400; --ok: #2e7d32; }
+@media (prefers-color-scheme: dark) { :root { --error: #ff8a80; --warning: #ffc266; --ok: #8fd694; } }
+body { font: 15px/1.5 system-ui, sans-serif; max-width: 1100px; margin: 2rem auto; padding: 0 1rem; }
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; margin: 0.5rem 0 1.5rem; }
+th, td { border-bottom: 1px solid var(--line); padding: 0.35rem 0.7rem 0.35rem 0; text-align: left; vertical-align: top; }
+td.number { font-variant-numeric: tabular-nums; }
+.error { color: var(--error); font-weight: 600; }
+.warning { color: var(--warning); font-weight: 600; }
+.ok { color: var(--ok); }
+code { font-size: 0.9em; }
+</style>
+</head>
+<body>
+<h1>Data quality report</h1>
+<p>{{ generated_at }}, calendar {{ report.config.calendar }}, mdp {{ version }}.
+{{ report.series | length }} series:
+<span class="ok">{{ report.count("ok") }} ok</span>,
+<span class="warning">{{ report.count("warning") }} with warnings</span>,
+<span class="error">{{ report.count("error") }} with errors</span>.</p>
+
+<h2>Series</h2>
+<div class="scroll"><table>
+<tr><th>Dataset</th><th>Timeframe</th><th>Symbol</th><th>Bars</th><th>First</th><th>Last</th><th>Status</th></tr>
+{% for item in report.series %}
+<tr><td>{{ item.dataset }}</td><td>{{ item.timeframe }}</td><td>{{ item.symbol }}</td>
+<td class="number">{{ item.rows }}</td><td>{{ item.first_ts or "-" }}</td><td>{{ item.last_ts or "-" }}</td>
+<td class="{{ item.status }}">{{ item.status }}</td></tr>
+{% endfor %}
+</table></div>
+
+<h2>Findings</h2>
+{% for item in report.series if item.issues %}
+<h3>{{ item.dataset }} / {{ item.timeframe }} / {{ item.symbol }}</h3>
+<div class="scroll"><table>
+<tr><th>Check</th><th>Severity</th><th>Count</th><th>Detail</th><th>First cases</th></tr>
+{% for issue in item.issues %}
+<tr><td><code>{{ issue.check }}</code></td><td class="{{ issue.severity }}">{{ issue.severity }}</td>
+<td class="number">{{ issue.count }}</td><td>{{ issue.message }}</td>
+<td>{% for sample in issue.samples %}<code>{{ sample }}</code>{% if not loop.last %}<br>{% endif %}{% endfor %}</td></tr>
+{% endfor %}
+</table></div>
+{% else %}
+<p>None.</p>
+{% endfor %}
+
+<h2>Checks that were run</h2>
+<div class="scroll"><table>
+<tr><th>Check</th><th>Meaning</th></tr>
+{% for name, meaning in checks.items() %}
+<tr><td><code>{{ name }}</code></td><td>{{ meaning }}</td></tr>
+{% endfor %}
+</table></div>
+</body>
+</html>
