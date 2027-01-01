@@ -15,14 +15,17 @@ import contextlib
 import io
 import sys
 import tempfile
+from datetime import datetime
 from pathlib import Path
+
+import pandas as pd
 
 from mdp.cli import app
 from mdp.errors import ProviderError
-from mdp.providers.alpaca import Credentials
+from mdp.providers.alpaca import AlpacaProvider, Credentials
 from mdp.query import run_sql
 from mdp.schema import Timeframe
-from mdp.storage import BarStore
+from mdp.storage import BarStore, SeriesKey
 
 SYMBOLS = ["AAPL", "MSFT", "SPY"]
 RANGES = {
@@ -73,6 +76,16 @@ def main() -> None:
             sys.exit("FAILED: a series is missing")
         print(mdp("check", *data, "--report-dir", str(Path(folder) / "reports")))
         print(mdp("query", "--sql", sql, *data))
+
+        # The same minute bars again in pages of 100, to exercise real page tokens.
+        symbols, start, end = RANGES[Timeframe.MINUTE]
+        provider = AlpacaProvider(Credentials.load(), feed=feed, limit=100)
+        window = (datetime.fromisoformat(f"{day}T00:00:00+00:00") for day in (start, end))
+        pages = [page.bars for page in provider.fetch(symbols[0], Timeframe.MINUTE, *window)]
+        stored = store.read(SeriesKey(provider.dataset, Timeframe.MINUTE, symbols[0]))
+        if not pd.concat(pages, ignore_index=True).equals(stored):
+            sys.exit("FAILED: small pages gave different bars")
+        print(f"{len(pages)} pages of at most 100 bars gave the same {len(stored)} bars")
     print("PASSED")
 
 
