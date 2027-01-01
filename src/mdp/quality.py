@@ -244,10 +244,16 @@ def _shifted_sessions(have: Minutes, opens: Minutes, closes: Minutes) -> dict[in
 
     Each session is tested on its own, because a wrong zone gives different offsets in summer and
     winter. One odd session is not evidence, so a third of the sessions must agree.
+
+    Extended-hours bars can imitate a shift at the edges of the data, where part of the real
+    session is out of range. A session the data do not reach is skipped, and a session they only
+    partly reach counts if the shifted hours also account for most of the bars around it.
     """
     shifts: dict[int, int] = {}
     with_bars = 0
     for i, (begin, close) in enumerate(zip(opens, closes, strict=True)):
+        if close <= have[0] or begin > have[-1]:
+            continue
         expected = np.arange(begin, close)
         low, high = np.searchsorted(have, [begin - 14 * 60, close + 14 * 60])
         nearby = have[low:high]
@@ -256,8 +262,12 @@ def _shifted_sessions(have: Minutes, opens: Minutes, closes: Minutes) -> dict[in
         with_bars += 1
         share = {h: float(np.isin(expected + h * 60, nearby).mean()) for h in range(-14, 15)}
         best = max(share, key=lambda h: (share[h], -abs(h)))
-        if share[best] >= 0.5 and share[best] > share[0] + 0.03:
-            shifts[i] = best
+        if share[best] < 0.5 or share[best] <= share[0] + 0.03:
+            continue
+        partial = begin < have[0] or close > have[-1] + 1
+        if partial and np.isin(nearby, expected + best * 60).mean() < 0.7:
+            continue
+        shifts[i] = best
     return shifts if shifts and len(shifts) * 3 >= with_bars else None
 
 
@@ -276,7 +286,7 @@ def _outside_hours(
             "off_calendar",
             Severity.WARNING,
             int(outside.sum()),
-            f"bars far from any {config.calendar} session",
+            f"bars far from any {config.calendar} session: overnight trading or an error",
             _stamps(ts[outside]),
         )
 

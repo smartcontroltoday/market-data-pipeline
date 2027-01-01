@@ -175,3 +175,24 @@ def test_report_files(tmp_path, daily):
     assert "&lt;b&gt;x&lt;/b&gt;" in html
     assert "<b>x</b>" not in html
     assert all(check in html for check in CHECKS)
+
+
+@pytest.mark.parametrize("hours", [16, 24, 72])
+def test_extended_hours_from_midnight_utc_are_not_shifted(daily, hours):
+    """Found by the live check: a UTC day of extended-hours bars begins after the last session.
+
+    That earlier session has no bar at its own hours, and the night bars must not stand in for it.
+    With 16 hours the data also end in the middle of a session.
+    """
+    ts = pd.date_range("2024-03-06", periods=hours * 60, freq="min", tz="UTC", unit="us")
+    first = daily.iloc[[0]].drop(columns="ts")
+    bars = first.loc[first.index.repeat(len(ts))].reset_index(drop=True).assign(ts=ts)
+    found = find(bars, MINUTE)
+    assert "timezone" not in found
+    assert "missing_minutes" not in found
+    assert "missing_sessions" not in found
+
+
+def test_single_shifted_session_is_still_found(minutes):
+    day = minutes[minutes["ts"].dt.date == date(2024, 3, 7)].reset_index(drop=True)
+    assert set(find(midnight_utc(day), MINUTE)) == {"timezone"}
